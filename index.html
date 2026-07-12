@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Greige Fabric Warehouse Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root{
+    --ink:#2A241C; --canvas:#EDE6D6; --surface:#FBF8F1; --line:#D8CFBB;
+    --green:#2F5D50; --rust:#9C4B2E; --indigo:#48568A; --taupe:#8B8272; --gold:#B8933A;
+    --total-bg:#F2EDDF;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--canvas); color:var(--ink); font-family:'Inter',system-ui,sans-serif; }
+  .wrap { max-width:1240px; margin:0 auto; padding:28px 20px 60px; }
+  .serif { font-family:'Fraunces',serif; }
+  .mono { font-family:'IBM Plex Mono',monospace; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:4px; }
+  .thread-rule { height:3px; background:repeating-linear-gradient(90deg, var(--gold) 0 10px, transparent 10px 14px); margin-bottom:24px; }
+
+  select.sel {
+    font-family:'Inter',sans-serif; font-size:13px; padding:6px 10px;
+    background:var(--surface); border:1px solid var(--line); border-radius:3px; color:var(--ink);
+  }
+  select.sel:focus { outline:2px solid var(--gold); outline-offset:1px; }
+
+  .btn {
+    font-family:'Inter',sans-serif; font-weight:600; font-size:13px;
+    background:var(--ink); color:var(--surface); border:none; border-radius:3px;
+    padding:9px 16px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+  }
+  .btn:hover { background:#453D30; }
+  .btn:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+  .btn.cat { background:var(--surface); color:var(--ink); border:1px solid var(--line); font-weight:600; }
+  .btn.cat.active { color:var(--surface); border-color:transparent; }
+
+  header.top { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:6px; }
+  .eyebrow { font-size:11px; letter-spacing:.12em; color:var(--taupe); text-transform:uppercase; margin-bottom:6px; }
+  h1 { font-size:34px; font-weight:700; margin:0; line-height:1.1; }
+
+  #dropzone { padding:36px 18px; margin-bottom:24px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
+  #dropzone.loaded { padding:14px 18px; flex-direction:row; }
+  #dropzone .hint { font-size:13px; color:var(--taupe); max-width:480px; }
+  #fileMeta { font-size:12px; color:var(--taupe); text-align:right; }
+
+  #errorBox { display:none; padding:14px; margin-bottom:20px; border-color:var(--rust); color:var(--rust); font-size:13px; }
+  #emptyState { display:none; padding:40px; text-align:center; color:var(--taupe); }
+
+  .tabs { display:flex; gap:6px; margin-bottom:22px; border-bottom:1px solid var(--line); }
+  .tab-btn {
+    background:transparent; border:none; border-bottom:2px solid transparent; color:var(--taupe);
+    font-weight:600; font-size:15px; padding:8px 4px; margin-right:22px; cursor:pointer; font-family:'Fraunces',serif;
+  }
+  .tab-btn.active { color:var(--ink); border-bottom-color:var(--gold); }
+
+  .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:24px; }
+  .kpi { padding:16px; border-top:3px solid var(--taupe); }
+  .kpi .label { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--taupe); }
+  .kpi .value { font-size:26px; font-weight:700; margin-top:8px; }
+  .kpi .sub { font-size:12px; color:var(--taupe); margin-top:4px; }
+
+  table { width:100%; border-collapse:collapse; }
+  .piv-table { font-size:12.5px; min-width:900px; }
+  .piv-table th, .piv-table td { border-bottom:1px solid var(--line); padding:6px 8px; }
+  .piv-table th { background:var(--canvas); text-align:right; }
+  .piv-table th.left { text-align:left; }
+  .piv-table td.left { text-align:left; border-right:1px solid var(--line); }
+  .piv-table td.num { text-align:right; }
+  .piv-table td.brd, .piv-table th.brd { border-right:1px solid var(--line); }
+  tr.total { background:var(--total-bg); font-weight:700; }
+  tr.custTotal { background:var(--canvas); font-weight:700; }
+  tr.grandTotal { background:var(--ink); color:var(--surface); font-weight:700; }
+  .rate-cell { color:var(--gold); }
+  tr.grandTotal .rate-cell { color:var(--surface); }
+
+  .org-table td, .org-table th { padding:7px 4px; border-bottom:1px solid var(--line); font-size:13px; }
+  .org-table th { text-align:left; color:var(--taupe); font-weight:500; }
+  .org-table td.num { text-align:right; }
+
+  .two-col { display:grid; grid-template-columns:1.3fr 1fr; gap:20px; margin-bottom:20px; }
+  .chart-box { position:relative; height:280px; }
+  .chart-box.small { height:160px; }
+  .chart-box.bars { height:320px; }
+  @media (max-width: 860px){ .two-col{ grid-template-columns:1fr; } }
+
+  .footnote { font-size:11px; color:var(--taupe); margin-top:10px; }
+  .center-footnote { margin-top:28px; text-align:center; font-size:12px; color:var(--taupe); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <div class="eyebrow">Warehouse · All Transaction Types</div>
+      <h1 class="serif">Greige Fabric Warehouse Dashboard</h1>
+    </div>
+    <div id="fileMeta" class="mono"></div>
+  </header>
+  <div class="thread-rule"></div>
+
+  <div id="dropzone" class="card">
+    <div id="dzHintIcon" style="font-size:28px;">⬆</div>
+    <div id="dzTitle" class="serif" style="font-size:18px; font-weight:600;">Drop the workbook here, or choose a file</div>
+    <div class="hint" id="dzHint">Upload the "Warehouse_All_Transaction_Type_" export (.xlsx). Everything is processed right here in your browser — nothing is uploaded anywhere.</div>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <button class="btn" id="chooseBtn">⟳ <span id="chooseLabel">Choose file</span></button>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" />
+      <span id="loadingMsg" class="mono" style="font-size:12px; color:var(--taupe); display:none;">Reading file…</span>
+    </div>
+  </div>
+
+  <div id="errorBox" class="card"></div>
+  <div id="emptyState" class="card">No data loaded yet. Choose the workbook above to see production, purchases and issuance at a glance.</div>
+
+  <div id="app" style="display:none;">
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="pivot">Qty / Rate Analysis</button>
+      <button class="tab-btn" data-tab="overview">Overview</button>
+    </div>
+
+    <!-- PIVOT TAB -->
+    <div id="tab-pivot">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
+        <button class="btn cat" data-cat="01.Production">Production</button>
+        <button class="btn cat" data-cat="02.Purchases">Purchases</button>
+        <button class="btn cat" data-cat="03.Issue To Department">Issued to Dept.</button>
+        <div style="margin-left:auto; display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="mono" style="font-size:12px; color:var(--taupe);">OU</span>
+            <select class="sel" id="pivotOuSel"></select>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="mono" style="font-size:12px; color:var(--taupe);">Current month</span>
+            <select class="sel" id="anchorMonthSel"></select>
+          </div>
+        </div>
+      </div>
+
+      <div id="locationNote" class="mono" style="font-size:11.5px; color:var(--taupe); margin-bottom:12px;"></div>
+
+      <div class="card" style="padding:20px 8px 8px;">
+        <div style="padding:0 12px 14px;">
+          <div class="mono" style="font-size:11px; letter-spacing:.1em; color:var(--taupe); text-transform:uppercase;" id="pivotCatgLabel"></div>
+          <div class="serif" style="font-size:18px; font-weight:700;" id="pivotTitle"></div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="piv-table" id="pivotTable"></table>
+        </div>
+      </div>
+      <div class="footnote mono">Avg/R (average rate) = Amount ÷ Quantity for that cell — this is what moves when buying, production, or issuance rates shift month to month. Figures in brackets are negative (stock going out).</div>
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    <div id="tab-overview" style="display:none;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px;">
+        <select class="sel" id="ovMonthSel"><option value="All">All months</option></select>
+        <select class="sel" id="ovOrgSel"><option value="All">All divisions</option></select>
+        <select class="sel" id="ovCatSel">
+          <option value="All">All transaction types</option>
+          <option value="01.Production">Production</option>
+          <option value="02.Purchases">Purchases</option>
+          <option value="03.Issue To Department">Issued to Dept.</option>
+          <option value="Other">Other Movements</option>
+        </select>
+        <div style="margin-left:auto; align-self:center;" class="mono"><span style="font-size:12px; color:var(--taupe);" id="ovRowCount"></span></div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="card" style="padding:20px; margin-bottom:20px;">
+        <div class="serif" style="font-size:17px; font-weight:600; margin-bottom:14px;">Monthly movement (by value)</div>
+        <div class="chart-box"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card" style="padding:20px;">
+          <div class="serif" style="font-size:17px; font-weight:600; margin-bottom:14px;">By division (Ou)</div>
+          <div style="max-height:300px; overflow-y:auto;">
+            <table class="org-table"><thead><tr><th>Division</th><th style="text-align:right;">Value (Rs)</th><th style="text-align:right;">Txns</th></tr></thead><tbody id="orgTableBody"></tbody></table>
+          </div>
+        </div>
+        <div class="card" style="padding:20px;">
+          <div class="serif" style="font-size:17px; font-weight:600; margin-bottom:6px;">Fabric type split</div>
+          <div class="chart-box small"><canvas id="prefixChart"></canvas></div>
+          <div class="serif" style="font-size:17px; font-weight:600; margin:12px 0 6px;">Ikea vs Non-Ikea</div>
+          <div class="chart-box small"><canvas id="customerChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:20px;">
+        <div class="serif" style="font-size:17px; font-weight:600; margin-bottom:14px;">Top 10 items by value</div>
+        <div class="chart-box bars"><canvas id="topItemsChart"></canvas></div>
+      </div>
+
+      <div class="center-footnote mono">Update daily: replace the file above with the latest export to refresh every number on this page.</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var C = {
+    ink:"#2A241C", canvas:"#EDE6D6", surface:"#FBF8F1", line:"#D8CFBB",
+    green:"#2F5D50", rust:"#9C4B2E", indigo:"#48568A", taupe:"#8B8272", gold:"#B8933A"
+  };
+  var MONTH_ORDER = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var CATEGORY_META = {
+    "01.Production": { label:"Production", color:C.green },
+    "02.Purchases": { label:"Purchases", color:C.rust },
+    "03.Issue To Department": { label:"Issued to Dept.", color:C.indigo },
+    "Other": { label:"Other Movements", color:C.taupe }
+  };
+  var PIVOT_LOCATION_WHITELIST = {
+    "01.Production": ["Htn-Gtm4 Weaving","Htn-Gtm5 Weaving","Htn-New Dawood Greige Wh"],
+    "02.Purchases": null,
+    "03.Issue To Department": ["Htn-Gtm2 Pilling Batching","Htn-Outside Conversion"]
+  };
+  var TRANS_TYPE_CATEGORY = {
+    "Department Return": "03.Issue To Department",
+    "Issue To Department": "03.Issue To Department",
+    "Po Rcpt Adjust": "02.Purchases",
+    "Po Receipt": "02.Purchases",
+    "Production": "01.Production",
+    "Production (-Ve) Adjustment": "01.Production"
+  };
+  var IKEA_CUSTOMERS = new Set(["Ikea","Ikea Asia Pacific Pte Ltd","Gul Tax"]);
+
+  function deriveItemPrefixName(itemCode){
+    var p3 = (itemCode || "").toString().trim().substring(0,3);
+    return p3 === "350" ? "02.Bleached Fabric" : "01.Greige Fabric";
+  }
+  function fmtNum(n){
+    if (n===null||n===undefined||isNaN(n)) return "0";
+    var abs = Math.abs(n);
+    if (abs >= 10000000) return (n/10000000).toFixed(2)+"Cr";
+    if (abs >= 100000) return (n/100000).toFixed(2)+"L";
+    if (abs >= 1000) return (n/1000).toFixed(1)+"K";
+    return n.toFixed(0);
+  }
+  function fmtFull(n){
+    if (n===null||n===undefined||isNaN(n)) return "0";
+    return Math.round(n).toLocaleString("en-IN");
+  }
+  function acct(n, dp){
+    dp = dp || 0;
+    if (n===null||n===undefined||isNaN(n)) return "-";
+    var rounded = Number(n.toFixed(dp));
+    if (rounded === 0) return dp>0 ? (0).toFixed(dp) : "-";
+    var abs = Math.abs(rounded).toLocaleString("en-IN", {minimumFractionDigits:dp, maximumFractionDigits:dp});
+    return rounded < 0 ? "(" + abs + ")" : abs;
+  }
+  function fmtRate(qty, amount){
+    if (Math.abs(qty) < 1e-9) return Math.abs(amount) < 1e-9 ? "-" : "#DIV/0!";
+    return acct(amount/qty, 0);
+  }
+
+  // ---------- state ----------
+  var state = {
+    rows: null, fileName:"", loadedAt:null,
+    activeTab: "pivot",
+    pivotCat: "03.Issue To Department",
+    pivotOu: "Trading - Home Textile Normal",
+    anchorMonth: null,
+    ovMonth: "All", ovOrg: "All", ovCat: "All"
+  };
+  var charts = {};
+
+  // ---------- file handling ----------
+  var fileInput = document.getElementById('fileInput');
+  var chooseBtn = document.getElementById('chooseBtn');
+  var dropzone = document.getElementById('dropzone');
+  chooseBtn.addEventListener('click', function(){ fileInput.click(); });
+  fileInput.addEventListener('change', function(e){ handleFile(e.target.files && e.target.files[0]); });
+  dropzone.addEventListener('dragover', function(e){ e.preventDefault(); });
+  dropzone.addEventListener('drop', function(e){
+    e.preventDefault();
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+
+  function setLoading(on){
+    document.getElementById('loadingMsg').style.display = on ? 'inline' : 'none';
+  }
+  function showError(msg){
+    var box = document.getElementById('errorBox');
+    box.textContent = msg;
+    box.style.display = msg ? 'block' : 'none';
+  }
+
+  function handleFile(file){
+    if (!file) return;
+    setLoading(true);
+    showError("");
+    var reader = new FileReader();
+    reader.onload = function(e){
+      try {
+        var wb = XLSX.read(e.target.result, { type:"array", cellDates:false });
+        var sheetName = wb.SheetNames.find(function(n){ return n.trim().toLowerCase() === "warehouse_all_transaction_type_"; })
+          || wb.SheetNames.find(function(n){ return n.toLowerCase().indexOf("warehouse_all") !== -1; });
+        if (!sheetName){
+          showError('Could not find the "Warehouse_All_Transaction_Type_" sheet in this file.');
+          setLoading(false);
+          return;
+        }
+        var ws = wb.Sheets[sheetName];
+        var rawJson = XLSX.utils.sheet_to_json(ws, { defval:null, raw:true });
+        var json = rawJson.map(function(r){
+          var out = {};
+          for (var k in r) out[k.trim()] = r[k];
+          return out;
+        });
+        var cleaned = json.filter(function(r){ return r["Trans Type Name"] || r["Item Code"]; }).map(function(r){
+          var hasCat = ("Trans Type Name1" in r);
+          var hasPrefix = ("Item Prefix Name" in r);
+          var hasCust1 = ("Customer1" in r);
+          var hasQty = ("Quantity" in r);
+          return {
+            ou: r["Ou"] || "Unknown",
+            orgName: r["Org Name"] || "Unknown",
+            itemPrefixName: hasPrefix ? (r["Item Prefix Name"] || "Unknown") : deriveItemPrefixName(r["Item Code"]),
+            itemCode: r["Item Code"] || "",
+            itemDesc: r["Item Desc"] || "",
+            transCat: (hasCat ? r["Trans Type Name1"] : TRANS_TYPE_CATEGORY[r["Trans Type Name"]]) || "Other",
+            month: r["Month"] || "Unknown",
+            customer1: hasCust1 ? (r["Customer1"] || "Unknown") : (IKEA_CUSTOMERS.has(r["Customer"]) ? "Ikea" : "Non Ikea"),
+            uom: r["Transaction Uom"] || "",
+            qty: Number(hasQty ? r["Quantity"] : r["Transaction Quantity"]) || 0,
+            amount: Number(r["Amount"]) || 0
+          };
+        });
+        state.rows = cleaned;
+        state.fileName = file.name;
+        state.loadedAt = new Date();
+        state.ovMonth = "All"; state.ovOrg = "All"; state.ovCat = "All";
+        state.anchorMonth = null;
+        setLoading(false);
+        renderAll();
+      } catch (err){
+        showError("Could not read this file. Make sure it's the same .xlsx export. (" + err.message + ")");
+        setLoading(false);
+      }
+    };
+    reader.onerror = function(){ showError("Could not read this file."); setLoading(false); };
+    reader.readAsArrayBuffer(file);
+  }
+
+  // ---------- derived getters ----------
+  function getOrgs(){
+    if (!state.rows) return [];
+    return Array.from(new Set(state.rows.map(function(r){ return r.ou; }))).sort();
+  }
+  function getMonths(){
+    if (!state.rows) return [];
+    var set = new Set(state.rows.map(function(r){ return r.month; }));
+    return MONTH_ORDER.filter(function(m){ return set.has(m); });
+  }
+  function getEffectiveAnchor(months){
+    if (state.anchorMonth && months.indexOf(state.anchorMonth) !== -1) return state.anchorMonth;
+    return months[months.length - 1];
+  }
+  function getMonthWindow(months, anchor){
+    if (!anchor) return [];
+    var idx = months.indexOf(anchor);
+    return months.slice(Math.max(0, idx - 2), idx + 1);
+  }
+
+  // ---------- pivot builder ----------
+  function zeroAggFor(monthWindow){
+    var o = {};
+    monthWindow.forEach(function(m){ o[m] = { qty:0, amount:0 }; });
+    return o;
+  }
+  function addInto(dst, src, m){ dst[m].qty += src.qty; dst[m].amount += src.amount; }
+  function sumAgg(agg, monthWindow, field){
+    return monthWindow.reduce(function(s,m){ return s + agg[m][field]; }, 0);
+  }
+  function buildPivotRows(catRows, monthWindow){
+    var tree = {};
+    catRows.forEach(function(r){
+      if (monthWindow.indexOf(r.month) === -1) return;
+      var c1 = r.customer1 || "Unknown";
+      var pfx = r.itemPrefixName || "Unknown";
+      var org = r.orgName || "Unknown";
+      tree[c1] = tree[c1] || {};
+      tree[c1][pfx] = tree[c1][pfx] || {};
+      tree[c1][pfx][org] = tree[c1][pfx][org] || {};
+      var cell = tree[c1][pfx][org][r.month] = tree[c1][pfx][org][r.month] || { qty:0, amount:0 };
+      cell.qty += r.qty; cell.amount += r.amount;
+    });
+
+    var out = [];
+    var grandAgg = zeroAggFor(monthWindow);
+    var custKeys = Object.keys(tree).sort();
+    custKeys.forEach(function(c1){
+      var custAgg = zeroAggFor(monthWindow);
+      var pfxKeys = Object.keys(tree[c1]).sort();
+      var firstOfCustomer = true;
+      pfxKeys.forEach(function(pfx){
+        var pfxAgg = zeroAggFor(monthWindow);
+        var orgKeys = Object.keys(tree[c1][pfx]).sort();
+        var firstOfPrefix = true;
+        orgKeys.forEach(function(org){
+          var monthly = {};
+          monthWindow.forEach(function(m){
+            var cell = tree[c1][pfx][org][m] || { qty:0, amount:0 };
+            monthly[m] = cell;
+            addInto(pfxAgg, cell, m);
+          });
+          out.push({
+            type:"org",
+            showCustomer: firstOfCustomer ? c1 : "",
+            showPrefix: firstOfPrefix ? pfx : "",
+            label: org, monthly:monthly,
+            totalQty: sumAgg(monthly, monthWindow, "qty"),
+            totalAmt: sumAgg(monthly, monthWindow, "amount")
+          });
+          firstOfCustomer = false; firstOfPrefix = false;
+        });
+        monthWindow.forEach(function(m){ addInto(custAgg, pfxAgg[m], m); });
+        out.push({
+          type:"pfxTotal", showCustomer:"", showPrefix: pfx + " Total", label:"",
+          monthly: pfxAgg,
+          totalQty: sumAgg(pfxAgg, monthWindow, "qty"),
+          totalAmt: sumAgg(pfxAgg, monthWindow, "amount")
+        });
+      });
+      monthWindow.forEach(function(m){ addInto(grandAgg, custAgg[m], m); });
+      out.push({
+        type:"custTotal", showCustomer: c1 + " Total", showPrefix:"", label:"",
+        monthly: custAgg,
+        totalQty: sumAgg(custAgg, monthWindow, "qty"),
+        totalAmt: sumAgg(custAgg, monthWindow, "amount")
+      });
+    });
+    out.push({
+      type:"grandTotal", showCustomer:"Grand Total", showPrefix:"", label:"",
+      monthly: grandAgg,
+      totalQty: sumAgg(grandAgg, monthWindow, "qty"),
+      totalAmt: sumAgg(grandAgg, monthWindow, "amount")
+    });
+    return out;
+  }
+
+  // ---------- tab switching ----------
+  document.querySelectorAll('.tab-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      state.activeTab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active', b === btn); });
+      document.getElementById('tab-pivot').style.display = state.activeTab === 'pivot' ? '' : 'none';
+      document.getElementById('tab-overview').style.display = state.activeTab === 'overview' ? '' : 'none';
+    });
+  });
+
+  // category buttons for pivot
+  document.querySelectorAll('.btn.cat').forEach(function(btn){
+    var meta = CATEGORY_META[btn.dataset.cat];
+    btn.addEventListener('click', function(){
+      state.pivotCat = btn.dataset.cat;
+      renderPivot();
+    });
+  });
+
+  document.getElementById('pivotOuSel').addEventListener('change', function(e){ state.pivotOu = e.target.value; renderPivot(); });
+  document.getElementById('anchorMonthSel').addEventListener('change', function(e){ state.anchorMonth = e.target.value; renderPivot(); });
+  document.getElementById('ovMonthSel').addEventListener('change', function(e){ state.ovMonth = e.target.value; renderOverview(); });
+  document.getElementById('ovOrgSel').addEventListener('change', function(e){ state.ovOrg = e.target.value; renderOverview(); });
+  document.getElementById('ovCatSel').addEventListener('change', function(e){ state.ovCat = e.target.value; renderOverview(); });
+
+  // ---------- render: shell ----------
+  function renderAll(){
+    document.getElementById('dzTitle').textContent = "File loaded";
+    document.getElementById('dzHint').style.display = 'none';
+    document.getElementById('dzHintIcon').style.display = 'none';
+    document.getElementById('chooseLabel').textContent = "Replace file";
+    dropzone.classList.add('loaded');
+    document.getElementById('fileMeta').innerHTML = state.fileName + "<br/>loaded " + state.loadedAt.toLocaleString();
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('app').style.display = '';
+
+    var orgs = getOrgs();
+    var ouSel = document.getElementById('pivotOuSel');
+    ouSel.innerHTML = '<option value="All">All divisions</option>' + orgs.map(function(o){ return '<option value="'+esc(o)+'">'+esc(o)+'</option>'; }).join('');
+    ouSel.value = orgs.indexOf(state.pivotOu) !== -1 ? state.pivotOu : "All";
+    state.pivotOu = ouSel.value;
+
+    var ovOrgSel = document.getElementById('ovOrgSel');
+    ovOrgSel.innerHTML = '<option value="All">All divisions</option>' + orgs.map(function(o){ return '<option value="'+esc(o)+'">'+esc(o)+'</option>'; }).join('');
+
+    var months = getMonths();
+    var ovMonthSel = document.getElementById('ovMonthSel');
+    ovMonthSel.innerHTML = '<option value="All">All months</option>' + months.map(function(m){ return '<option value="'+m+'">'+m+' 2026</option>'; }).join('');
+
+    document.querySelectorAll('.btn.cat').forEach(function(btn){
+      btn.classList.toggle('active', btn.dataset.cat === state.pivotCat);
+      var meta = CATEGORY_META[btn.dataset.cat];
+      btn.style.background = btn.dataset.cat === state.pivotCat ? meta.color : C.surface;
+      btn.style.color = btn.dataset.cat === state.pivotCat ? C.surface : C.ink;
+      btn.style.borderColor = btn.dataset.cat === state.pivotCat ? meta.color : C.line;
+    });
+
+    renderPivot();
+    renderOverview();
+  }
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+    });
+  }
+
+  // ---------- render: pivot tab ----------
+  function renderPivot(){
+    document.querySelectorAll('.btn.cat').forEach(function(btn){
+      var meta = CATEGORY_META[btn.dataset.cat];
+      var active = btn.dataset.cat === state.pivotCat;
+      btn.classList.toggle('active', active);
+      btn.style.background = active ? meta.color : C.surface;
+      btn.style.color = active ? C.surface : C.ink;
+      btn.style.borderColor = active ? meta.color : C.line;
+    });
+
+    var months = getMonths();
+    var anchorSel = document.getElementById('anchorMonthSel');
+    anchorSel.innerHTML = months.map(function(m){ return '<option value="'+m+'">'+m+' 2026</option>'; }).join('');
+    var effectiveAnchor = getEffectiveAnchor(months);
+    anchorSel.value = effectiveAnchor || "";
+    var monthWindow = getMonthWindow(months, effectiveAnchor);
+
+    var whitelist = PIVOT_LOCATION_WHITELIST[state.pivotCat];
+    var locNote = document.getElementById('locationNote');
+    locNote.textContent = whitelist ? ("Locations shown for " + CATEGORY_META[state.pivotCat].label + ": " + whitelist.join(" · ")) : "";
+
+    var catRows = (state.rows || []).filter(function(r){
+      if ((r.transCat || "Other") !== state.pivotCat) return false;
+      if (state.pivotOu !== "All" && r.ou !== state.pivotOu) return false;
+      if (whitelist && whitelist.indexOf(r.orgName) === -1) return false;
+      return true;
+    });
+    var pivotRows = buildPivotRows(catRows, monthWindow);
+
+    document.getElementById('pivotCatgLabel').textContent = "Catg: " + CATEGORY_META[state.pivotCat].label;
+    document.getElementById('pivotTitle').textContent = "Quantity & Average Rate — " + monthWindow.join(" / ") + " 2026";
+
+    var html = '<thead><tr>';
+    html += '<th rowspan="2" class="left brd">Customer1</th><th rowspan="2" class="left brd">Item Prefix Name</th><th rowspan="2" class="left brd">Org Name</th>';
+    monthWindow.forEach(function(m){
+      html += '<th colspan="3" class="brd" style="text-align:center;">' + m + (m === effectiveAnchor ? ' (current)' : '') + '</th>';
+    });
+    html += '<th colspan="3" style="text-align:center;">Total</th></tr><tr class="mono">';
+    monthWindow.forEach(function(){
+      html += '<th style="font-weight:500; font-size:11px; color:'+C.taupe+';">Qty</th><th style="font-weight:500; font-size:11px; color:'+C.taupe+';">Avg/R</th><th class="brd" style="font-weight:500; font-size:11px; color:'+C.taupe+';">Amount</th>';
+    });
+    html += '<th style="font-weight:500; font-size:11px; color:'+C.taupe+';">Qty</th><th style="font-weight:500; font-size:11px; color:'+C.taupe+';">Avg/R</th><th style="font-weight:500; font-size:11px; color:'+C.taupe+';">Amount</th>';
+    html += '</tr></thead><tbody>';
+
+    if (pivotRows.length === 0){
+      html += '<tr><td colspan="' + (3 + monthWindow.length*3 + 3) + '" style="padding:24px; text-align:center; color:'+C.taupe+';">No transactions for this category in the selected months.</td></tr>';
+    }
+
+    pivotRows.forEach(function(row){
+      var rowClass = row.type === 'grandTotal' ? 'grandTotal' : row.type === 'custTotal' ? 'custTotal' : row.type === 'pfxTotal' ? 'total' : '';
+      html += '<tr class="' + rowClass + '">';
+      html += '<td class="mono left brd">' + esc(row.showCustomer) + '</td>';
+      html += '<td class="mono left brd">' + esc(row.showPrefix) + '</td>';
+      html += '<td class="left brd">' + esc(row.label) + '</td>';
+      monthWindow.forEach(function(m){
+        var cell = row.monthly[m] || { qty:0, amount:0 };
+        html += '<td class="mono num">' + acct(cell.qty) + '</td>';
+        html += '<td class="mono num rate-cell">' + fmtRate(cell.qty, cell.amount) + '</td>';
+        html += '<td class="mono num brd">' + acct(cell.amount) + '</td>';
+      });
+      html += '<td class="mono num">' + acct(row.totalQty) + '</td>';
+      html += '<td class="mono num rate-cell">' + fmtRate(row.totalQty, row.totalAmt) + '</td>';
+      html += '<td class="mono num">' + acct(row.totalAmt) + '</td>';
+      html += '</tr>';
+    });
+    html += '</tbody>';
+    document.getElementById('pivotTable').innerHTML = html;
+  }
+
+  // ---------- render: overview tab ----------
+  function renderOverview(){
+    var months = getMonths();
+    var rows = state.rows || [];
+    var filtered = rows.filter(function(r){
+      return (state.ovMonth === "All" || r.month === state.ovMonth)
+        && (state.ovOrg === "All" || r.ou === state.ovOrg)
+        && (state.ovCat === "All" || r.transCat === state.ovCat || (state.ovCat === "Other" && !r.transCat));
+    });
+
+    var byCat = {}, byMonth = {}, byOrg = {}, byPrefix = {}, byCustomer1 = {}, itemMap = {};
+    var totalAmountAbs = 0;
+
+    filtered.forEach(function(r){
+      var cat = r.transCat || "Other";
+      byCat[cat] = byCat[cat] || { qty:0, amount:0, count:0 };
+      byCat[cat].qty += r.qty; byCat[cat].amount += r.amount; byCat[cat].count += 1;
+
+      byMonth[r.month] = byMonth[r.month] || { Production:0, Purchases:0, Issuance:0, Other:0 };
+      var catShort = cat === "01.Production" ? "Production" : cat === "02.Purchases" ? "Purchases" : cat === "03.Issue To Department" ? "Issuance" : "Other";
+      byMonth[r.month][catShort] += Math.abs(r.amount);
+
+      byOrg[r.ou] = byOrg[r.ou] || { amount:0, qty:0, count:0 };
+      byOrg[r.ou].amount += Math.abs(r.amount); byOrg[r.ou].qty += Math.abs(r.qty); byOrg[r.ou].count += 1;
+
+      byPrefix[r.itemPrefixName] = (byPrefix[r.itemPrefixName] || 0) + Math.abs(r.amount);
+      byCustomer1[r.customer1] = (byCustomer1[r.customer1] || 0) + Math.abs(r.amount);
+
+      var ikey = r.itemCode + "|" + r.itemDesc;
+      itemMap[ikey] = itemMap[ikey] || { itemCode:r.itemCode, itemDesc:r.itemDesc, amount:0, qty:0 };
+      itemMap[ikey].amount += Math.abs(r.amount); itemMap[ikey].qty += Math.abs(r.qty);
+
+      totalAmountAbs += Math.abs(r.amount);
+    });
+
+    var monthTrend = months.filter(function(m){ return byMonth[m]; }).map(function(m){
+      return Object.assign({ month:m }, byMonth[m]);
+    });
+    var orgTable = Object.keys(byOrg).map(function(name){ return Object.assign({ name:name }, byOrg[name]); }).sort(function(a,b){ return b.amount - a.amount; });
+    var topItems = Object.keys(itemMap).map(function(k){ return itemMap[k]; }).sort(function(a,b){ return b.amount - a.amount; }).slice(0,10);
+    var prefixSplit = Object.keys(byPrefix).map(function(name){ return { name:name, amount:byPrefix[name] }; });
+    var customerSplit = Object.keys(byCustomer1).map(function(name){ return { name:name, amount:byCustomer1[name] }; });
+
+    document.getElementById('ovRowCount').textContent = fmtFull(filtered.length) + " rows in view";
+
+    // KPI cards
+    var kpiGrid = document.getElementById('kpiGrid');
+    var kpiHtml = "";
+    ["01.Production","02.Purchases","03.Issue To Department"].forEach(function(catKey){
+      var meta = CATEGORY_META[catKey];
+      var d = byCat[catKey] || { amount:0, count:0 };
+      kpiHtml += '<div class="card kpi" style="border-top-color:'+meta.color+';"><div class="label">'+meta.label+'</div><div class="value serif">Rs '+fmtNum(d.amount)+'</div><div class="sub">'+fmtFull(d.count)+' transactions</div></div>';
+    });
+    kpiHtml += '<div class="card kpi" style="border-top-color:'+C.gold+';"><div class="label">Total Value (abs)</div><div class="value serif">Rs '+fmtNum(totalAmountAbs)+'</div><div class="sub">'+fmtFull(filtered.length)+' total rows</div></div>';
+    kpiGrid.innerHTML = kpiHtml;
+
+    // org table
+    document.getElementById('orgTableBody').innerHTML = orgTable.map(function(o){
+      return '<tr><td>'+esc(o.name)+'</td><td class="num mono">'+fmtNum(o.amount)+'</td><td class="num mono" style="color:'+C.taupe+';">'+fmtFull(o.count)+'</td></tr>';
+    }).join('');
+
+    // charts
+    drawTrendChart(monthTrend);
+    drawDoughnut('prefixChart', prefixSplit, [C.green, C.rust, C.indigo, C.taupe]);
+    drawDoughnut('customerChart', customerSplit, [C.gold, C.indigo]);
+    drawTopItemsChart(topItems);
+  }
+
+  function destroyChart(key){
+    if (charts[key]){ charts[key].destroy(); delete charts[key]; }
+  }
+
+  function drawTrendChart(monthTrend){
+    destroyChart('trend');
+    var ctx = document.getElementById('trendChart').getContext('2d');
+    charts.trend = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: monthTrend.map(function(d){ return d.month; }),
+        datasets: [
+          { label:'Production', data: monthTrend.map(function(d){ return d.Production; }), borderColor:C.green, backgroundColor:C.green, tension:0.3 },
+          { label:'Purchases', data: monthTrend.map(function(d){ return d.Purchases; }), borderColor:C.rust, backgroundColor:C.rust, tension:0.3 },
+          { label:'Issuance', data: monthTrend.map(function(d){ return d.Issuance; }), borderColor:C.indigo, backgroundColor:C.indigo, tension:0.3 }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins: { legend:{ labels:{ font:{ size:12 } } }, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ': Rs ' + fmtFull(c.parsed.y); } } } },
+        scales: { y:{ ticks:{ callback:function(v){ return fmtNum(v); } }, grid:{ color:C.line } }, x:{ grid:{ display:false } } }
+      }
+    });
+  }
+  function drawDoughnut(canvasId, data, palette){
+    destroyChart(canvasId);
+    var ctx = document.getElementById(canvasId).getContext('2d');
+    charts[canvasId] = new Chart(ctx, {
+      type:'doughnut',
+      data: { labels: data.map(function(d){ return d.name; }), datasets:[{ data: data.map(function(d){ return d.amount; }), backgroundColor: palette }] },
+      options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{ font:{ size:11 }, boxWidth:10 } }, tooltip:{ callbacks:{ label:function(c){ return c.label + ': Rs ' + fmtFull(c.parsed); } } } } }
+    });
+  }
+  function drawTopItemsChart(topItems){
+    destroyChart('topItems');
+    var ctx = document.getElementById('topItemsChart').getContext('2d');
+    charts.topItems = new Chart(ctx, {
+      type:'bar',
+      data: { labels: topItems.map(function(d){ return d.itemCode; }), datasets:[{ label:'Amount', data: topItems.map(function(d){ return d.amount; }), backgroundColor:C.green }] },
+      options: {
+        indexAxis:'y', responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ display:false }, tooltip:{ callbacks:{
+          label:function(c){ return 'Rs ' + fmtFull(c.parsed.x); },
+          title:function(items){ var it = topItems[items[0].dataIndex]; return it ? it.itemDesc : items[0].label; }
+        } } },
+        scales: { x:{ ticks:{ callback:function(v){ return fmtNum(v); } }, grid:{ color:C.line } }, y:{ grid:{ display:false }, ticks:{ font:{ size:10 } } } }
+      }
+    });
+  }
+
+})();
+</script>
+</body>
+</html>
